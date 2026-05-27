@@ -1,0 +1,785 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Device Size Comparison</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --sidebar-width: 280px;
+      --bg: #0f1117;
+      --surface: #1a1d27;
+      --surface2: #22263a;
+      --border: #2e3350;
+      --text: #e2e8f0;
+      --text-muted: #8892b0;
+      --radius: 10px;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    /* ── SIDEBAR ── */
+    #sidebar {
+      width: var(--sidebar-width);
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+    }
+    #sidebar-header {
+      padding: 20px 16px 14px;
+      border-bottom: 1px solid var(--border);
+    }
+    #sidebar-header h1 {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+    }
+    #sidebar-header p {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 4px;
+    }
+    #device-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px 8px;
+    }
+    .device-group-label {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      padding: 10px 8px 4px;
+    }
+    .device-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 10px;
+      border-radius: var(--radius);
+      cursor: pointer;
+      transition: background 0.15s;
+      user-select: none;
+    }
+    .device-item:hover  { background: var(--surface2); }
+    .device-item.active { background: rgba(91,110,245,0.18); }
+    .device-icon {
+      width: 28px; height: 28px;
+      border-radius: 6px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 15px; flex-shrink: 0;
+    }
+    .device-icon.laptop { background: rgba(91,110,245,0.2); }
+    .device-icon.tablet { background: rgba(167,139,250,0.2); }
+    .device-icon.phone  { background: rgba(52,211,153,0.2); }
+    .device-icon.paper  { background: rgba(251,191,36,0.2); }
+    .device-info { flex: 1; min-width: 0; }
+    .device-name {
+      font-size: 13px; font-weight: 500;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .device-dims { font-size: 11px; color: var(--text-muted); margin-top: 1px; }
+
+    /* selection-order badge (shown when device is active) */
+    .sel-badge {
+      width: 18px; height: 18px; border-radius: 50%;
+      background: #5b6ef5; color: #fff;
+      font-size: 10px; font-weight: 700;
+      display: none; align-items: center; justify-content: center;
+      flex-shrink: 0; line-height: 1;
+    }
+    .device-item.active .sel-badge { display: flex; }
+
+    /* sidebar slot counter */
+    #slot-counter {
+      font-size: 11px; font-weight: 600;
+      padding: 2px 8px; border-radius: 5px;
+      background: var(--surface2); color: var(--text-muted);
+      white-space: nowrap;
+    }
+    #slot-counter.full { background: rgba(245,158,11,0.2); color: #f59e0b; }
+
+    /* toast notification */
+    #toast {
+      position: fixed; bottom: 28px; left: 50%;
+      transform: translateX(-50%) translateY(8px);
+      background: var(--surface2); border: 1px solid var(--border);
+      color: var(--text); padding: 8px 16px;
+      border-radius: 8px; font-size: 12px;
+      z-index: 1000; opacity: 0;
+      transition: opacity 0.2s, transform 0.2s;
+      pointer-events: none; white-space: nowrap;
+    }
+    #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    /* ── WORKSPACE ── */
+    #workspace { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+    #workspace-header {
+      padding: 10px 20px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    }
+    #workspace-title { font-size: 14px; font-weight: 600; }
+    #dpi-info {
+      font-size: 11px; color: var(--text-muted);
+      background: var(--surface2);
+      padding: 4px 10px; border-radius: 6px;
+      font-variant-numeric: tabular-nums; white-space: nowrap;
+    }
+    #active-count { font-size: 12px; color: var(--text-muted); white-space: nowrap; }
+
+    #canvas-area {
+      flex: 1; overflow: auto;
+      display: flex; align-items: flex-start;
+    }
+    #canvas-area.empty {
+      align-items: center; justify-content: center;
+    }
+    #placeholder-message {
+      display: flex; flex-direction: column;
+      align-items: center; gap: 12px; color: var(--text-muted);
+    }
+    #placeholder-message .icon { font-size: 48px; opacity: 0.4; }
+    #placeholder-message p { font-size: 14px; }
+
+    /* canvas stage */
+    #canvas-stage.mode-side {
+      display: flex; flex-wrap: wrap;
+      align-items: flex-start; align-content: flex-start;
+      gap: 52px 64px; padding: 36px 44px; min-width: 100%;
+    }
+    #canvas-stage.mode-overlap {
+      position: relative; width: 3200px; min-height: 2400px; flex-shrink: 0;
+    }
+
+    /* layout mode segmented control */
+    #layout-toggle {
+      display: flex; background: var(--surface2);
+      border-radius: 7px; padding: 2px; gap: 2px;
+    }
+    .layout-btn {
+      padding: 4px 11px; border-radius: 5px; border: none;
+      background: transparent; color: var(--text-muted);
+      font-size: 11px; font-weight: 600; cursor: pointer;
+      transition: background 0.15s, color 0.15s; white-space: nowrap;
+    }
+    .layout-btn.active { background: #2d3352; color: var(--text); }
+
+    /* per-card orientation toggle */
+    .btn-orientation {
+      padding: 2px 7px; border-radius: 5px;
+      border: 1px solid var(--border); background: transparent;
+      color: var(--text-muted); font-size: 10px; cursor: pointer; flex-shrink: 0;
+      transition: background 0.15s, color 0.15s;
+    }
+    .btn-orientation:hover { background: var(--surface2); color: var(--text); }
+
+    /* draggable cards in overlap mode */
+    .device-card-wrapper.draggable { position: absolute; cursor: default; }
+    .device-card-wrapper.draggable .card-header { cursor: grab; }
+    .device-card-wrapper.dragging .card-header  { cursor: grabbing; }
+
+    /* ── DEVICE CARD ── */
+    .device-card-wrapper {
+      display: flex; flex-direction: column; flex-shrink: 0;
+    }
+
+    /* header row: badge + name + close button */
+    .card-header {
+      display: flex; align-items: center;
+      justify-content: space-between;
+      padding-bottom: 9px; gap: 8px;
+    }
+    .card-title { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1; }
+    .card-badge {
+      font-size: 10px; font-weight: 600;
+      padding: 2px 7px; border-radius: 4px;
+      white-space: nowrap; flex-shrink: 0;
+    }
+    .card-badge.type-laptop { background: rgba(91,110,245,0.25); color: #818cf8; }
+    .card-badge.type-tablet { background: rgba(167,139,250,0.25); color: #c4b5fd; }
+    .card-badge.type-phone  { background: rgba(52,211,153,0.25);  color: #6ee7b7; }
+    .card-badge.type-paper  { background: rgba(251,191,36,0.25);  color: #fcd34d; }
+    .card-name {
+      font-size: 12px; font-weight: 600;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .btn-close-card {
+      width: 20px; height: 20px; border-radius: 50%;
+      background: rgba(255,255,255,0.06);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      font-size: 13px; line-height: 1; cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+      transition: background 0.15s, color 0.15s, border-color 0.15s;
+    }
+    .btn-close-card:hover {
+      background: rgba(255,80,80,0.2);
+      color: #ff6b6b; border-color: rgba(255,80,80,0.5);
+    }
+
+    /* ruler + card layout */
+    .card-with-rulers { display: flex; align-items: flex-start; gap: 6px; }
+
+    .ruler-left {
+      width: 22px; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center;
+      position: relative;
+    }
+    .ruler-left::before {
+      content: '';
+      position: absolute; left: 50%; top: 6px; bottom: 6px;
+      width: 1px; background: var(--border);
+      transform: translateX(-50%);
+    }
+    .ruler-left-text {
+      font-size: 9px; color: var(--text-muted);
+      writing-mode: vertical-rl; text-orientation: mixed;
+      transform: rotate(180deg);
+      white-space: nowrap;
+      background: var(--bg); padding: 3px 0;
+      position: relative; z-index: 1;
+    }
+
+    .card-column { display: flex; flex-direction: column; }
+
+    /* physical body shape */
+    .device-body { position: relative; flex-shrink: 0; }
+    .device-body.type-laptop {
+      border: 2px solid #4a5af0;
+      background: rgba(91,110,245,0.07);
+    }
+    .device-body.type-tablet {
+      border: 2px solid #8b73f0;
+      background: rgba(139,115,240,0.07);
+    }
+    .device-body.type-phone {
+      border: 2px solid #2aaa7c;
+      background: rgba(52,211,153,0.07);
+    }
+    .device-body.type-paper {
+      border: 2px dashed #a08c20;
+      background: rgba(251,191,36,0.04);
+    }
+
+    /* screen rectangle inside body */
+    .screen-rect {
+      position: absolute;
+      background: #060a12;
+      display: flex; align-items: center; justify-content: center;
+      overflow: hidden;
+    }
+    .type-laptop .screen-rect { border: 1px solid rgba(74,90,240,0.45); }
+    .type-tablet .screen-rect { border: 1px solid rgba(139,115,240,0.45); }
+    .type-phone  .screen-rect { border: 1px solid rgba(42,170,124,0.45); }
+
+    .screen-inner-label {
+      font-size: 9px; color: rgba(255,255,255,0.18);
+      text-align: center; pointer-events: none; user-select: none;
+    }
+
+    /* bottom ruler */
+    .ruler-bottom {
+      display: flex; flex-direction: column; align-items: center;
+      margin-top: 5px; position: relative;
+    }
+    .ruler-bottom::before {
+      content: ''; height: 1px; width: 100%; background: var(--border);
+    }
+    .ruler-bottom-text {
+      font-size: 9px; color: var(--text-muted); margin-top: 3px;
+    }
+
+    /* screen dims caption */
+    .screen-dims-label {
+      font-size: 10px; color: var(--text-muted);
+      margin-top: 8px; padding: 3px 8px;
+      background: var(--surface2); border-radius: 5px;
+      white-space: nowrap; align-self: flex-start;
+    }
+    .screen-dims-label strong { color: var(--text); font-weight: 500; }
+  </style>
+</head>
+<body>
+
+  <aside id="sidebar">
+    <div id="sidebar-header">
+      <h1>Device Sizes</h1>
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-top:4px">
+        <p style="color:var(--text-muted);font-size:12px">Clicca per aggiungere · max 6</p>
+        <span id="slot-counter">0 / 6</span>
+      </div>
+    </div>
+    <div id="device-list"></div>
+  </aside>
+
+  <main id="workspace">
+    <div id="workspace-header">
+      <span id="workspace-title">Workspace</span>
+      <span id="dpi-info">—</span>
+      <div id="layout-toggle">
+        <button class="layout-btn active" data-mode="side">⇔ Affiancati</button>
+        <button class="layout-btn" data-mode="overlap">⤢ Sovrapposti</button>
+      </div>
+      <span id="active-count">—</span>
+    </div>
+    <div id="canvas-area" class="empty">
+      <div id="placeholder-message">
+        <div class="icon">📐</div>
+        <p>Seleziona un dispositivo dalla lista per visualizzarlo</p>
+      </div>
+      <div id="canvas-stage" class="mode-side" style="display:none"></div>
+    </div>
+  </main>
+
+  <div id="toast"></div>
+
+  <script>
+    // ── DEVICE DATABASE ──────────────────────────────────────────────────────
+    // body   → dimensioni fisiche esterne in mm
+    // screen → area attiva dello schermo in mm
+    // -------------------------------------------------------------------------
+    const DEVICES = [
+      // LAPTOP
+      {
+        id: 'macbook-pro-14',
+        name: 'MacBook Pro 14" M1 Pro',
+        type: 'laptop',
+        orientation: 'landscape',
+        body:   { width: 312.6, height: 221.2 },  // Apple official footprint
+        screen: { width: 300.4, height: 195.0, diagonal: 14.2 }
+      },
+      {
+        id: 'macbook-air-13',
+        name: 'MacBook Air 13" M3',
+        type: 'laptop',
+        orientation: 'landscape',
+        body:   { width: 304.1, height: 215.0 },  // Apple official (M2/M3, 2022-2024)
+        screen: { width: 289.6, height: 188.2, diagonal: 13.6 }
+      },
+      {
+        id: 'lenovo-ideapad-pro-13',
+        name: 'Lenovo IdeaPad Duet 5 13"',
+        type: 'tablet',
+        orientation: 'landscape',
+        body:   { width: 293.1, height: 191.4 },  // Lenovo IdeaPad Duet 5 Gen 9 (13.3" OLED)
+        screen: { width: 286.5, height: 179.1, diagonal: 13.3 }
+      },
+      // TABLET
+      {
+        id: 'ipad-air-m2-13',
+        name: 'iPad Air M2 13"',
+        type: 'tablet',
+        orientation: 'portrait',
+        body:   { width: 214.9, height: 280.6 },
+        screen: { width: 198.1, height: 264.2, diagonal: 13.0 }
+      },
+      {
+        id: 'lenovo-yoga-tab-124',
+        name: 'Lenovo Yoga Tab 12.4"',
+        type: 'tablet',
+        orientation: 'landscape',
+        body:   { width: 289.3, height: 184.4 },
+        screen: { width: 267.0, height: 166.9, diagonal: 12.4 }
+      },
+      {
+        id: 'ipad-air-m2-11',
+        name: 'iPad Air M2 11"',
+        type: 'tablet',
+        orientation: 'portrait',
+        body:   { width: 178.5, height: 247.6 },
+        screen: { width: 160.0, height: 229.1, diagonal: 11.0 }
+      },
+      {
+        id: 'ipad-a16',
+        name: 'iPad A16',
+        type: 'tablet',
+        orientation: 'portrait',
+        body:   { width: 179.5, height: 248.6 },
+        screen: { width: 158.0, height: 227.3, diagonal: 10.9 }
+      },
+      {
+        id: 'ipad-mini-6',
+        name: 'iPad mini (6ª gen)',
+        type: 'tablet',
+        orientation: 'portrait',
+        body:   { width: 134.8, height: 195.4 },
+        screen: { width: 115.7, height: 176.2, diagonal: 8.3 }
+      },
+      {
+        id: 'samsung-s10-plus',
+        name: 'Samsung Galaxy Tab S10+',
+        type: 'tablet',
+        orientation: 'portrait',
+        body:   { width: 185.4, height: 285.4 },  // Samsung official (portrait)
+        screen: { width: 167.1, height: 267.0, diagonal: 12.4 }
+      },
+      {
+        id: 'samsung-s10-fe-plus',
+        name: 'Samsung Galaxy Tab S10 FE',
+        type: 'tablet',
+        orientation: 'portrait',
+        body:   { width: 165.8, height: 254.0 },  // Samsung official (portrait)
+        screen: { width: 146.7, height: 234.7, diagonal: 10.9 }
+      },
+      // PHONE
+      {
+        id: 'iphone-13-pro',
+        name: 'iPhone 13 Pro',
+        type: 'phone',
+        orientation: 'portrait',
+        body:   { width: 71.5,  height: 146.7 },  // Apple official
+        screen: { width: 64.9,  height: 140.7, diagonal: 6.1 }
+      },
+      {
+        id: 'samsung-a56',
+        name: 'Samsung Galaxy A56',
+        type: 'phone',
+        orientation: 'portrait',
+        body:   { width: 77.5,  height: 162.3 },  // Samsung official (2025)
+        screen: { width: 71.3,  height: 154.5, diagonal: 6.7 }
+      },
+      // PAPER
+      {
+        id: 'foglio-a4',
+        name: 'Foglio A4',
+        type: 'paper',
+        orientation: 'portrait',
+        body:   { width: 210.0, height: 297.0 },  // ISO 216
+        screen: { width: 210.0, height: 297.0, diagonal: null }
+      },
+      {
+        id: 'foglio-a5',
+        name: 'Foglio A5',
+        type: 'paper',
+        orientation: 'portrait',
+        body:   { width: 148.0, height: 210.0 },  // ISO 216
+        screen: { width: 148.0, height: 210.0, diagonal: null }
+      }
+    ];
+
+    const TYPE_ICON  = { laptop: '💻', tablet: '⬛', phone: '📱', paper: '📄' };
+    const TYPE_LABEL = { laptop: 'Laptop', tablet: 'Tablet', phone: 'Smartphone', paper: 'Carta' };
+
+    // ── SCALE ────────────────────────────────────────────────────────────────
+    // 96 CSS px = 1 inch = 25.4 mm  →  1 mm = 96/25.4 ≈ 3.7795 CSS px
+    // window.devicePixelRatio maps CSS px to physical device pixels;
+    // the browser handles this automatically for CSS length units.
+    const PX_PER_MM = 96 / 25.4;
+
+    function mmToPx(mm) { return mm * PX_PER_MM; }
+
+    // Physical corner radii in mm (approximate real-world values per type)
+    const CORNER_MM     = { laptop: 6, tablet: 9, phone: 8, paper: 0 };
+    const SCR_CORNER_MM = { laptop: 4, tablet: 7, phone: 6.5, paper: 0 };
+
+    // ── STATE ────────────────────────────────────────────────────────────────
+    const MAX_DEVICES = 6;
+    let activeDevices = [];    // ordered array of IDs
+    let deviceStates  = {};    // { [id]: { orientation, x, y } }
+    let layoutMode    = 'side'; // 'side' | 'overlap'
+
+    // ── TOAST ────────────────────────────────────────────────────────────────
+    let toastTimer;
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => t.classList.remove('show'), 2800);
+    }
+
+    // ── ORIENTATION ──────────────────────────────────────────────────────────
+    function getEffectiveDims(device) {
+      const swap = deviceStates[device.id].orientation !== device.orientation;
+      let bW = mmToPx(device.body.width),   bH = mmToPx(device.body.height);
+      let sW = mmToPx(device.screen.width), sH = mmToPx(device.screen.height);
+      if (swap) { [bW, bH] = [bH, bW]; [sW, sH] = [sH, sW]; }
+      return { bW, bH, sW, sH };
+    }
+
+    function toggleOrientation(id) {
+      const s = deviceStates[id];
+      s.orientation = s.orientation === 'portrait' ? 'landscape' : 'portrait';
+      renderWorkspace();
+    }
+
+    // ── DRAG ─────────────────────────────────────────────────────────────────
+    let maxZ = 10;
+
+    function makeDraggable(cardEl, id) {
+      cardEl.addEventListener('mousedown', e => {
+        if (e.target.closest('button')) return;
+        e.preventDefault();
+        maxZ++;
+        cardEl.style.zIndex = maxZ;
+        const startMX = e.clientX, startMY = e.clientY;
+        const startX  = deviceStates[id].x, startY = deviceStates[id].y;
+        cardEl.classList.add('dragging');
+        const onMove = e => {
+          const x = Math.max(0, startX + e.clientX - startMX);
+          const y = Math.max(0, startY + e.clientY - startMY);
+          deviceStates[id].x = x; deviceStates[id].y = y;
+          cardEl.style.left = x + 'px'; cardEl.style.top = y + 'px';
+        };
+        const onUp = () => {
+          cardEl.classList.remove('dragging');
+          document.removeEventListener('mousemove', onMove);
+          document.removeEventListener('mouseup', onUp);
+        };
+        document.addEventListener('mousemove', onMove);
+        document.addEventListener('mouseup', onUp);
+      });
+    }
+
+    // ── CARD FACTORY ─────────────────────────────────────────────────────────
+    function createDeviceCard(device) {
+      const state   = deviceStates[device.id];
+      const { bW, bH, sW, sH } = getEffectiveDims(device);
+      const swapped = state.orientation !== device.orientation;
+
+      const bodyR   = mmToPx(CORNER_MM[device.type]     || 0);
+      const scrR    = mmToPx(SCR_CORNER_MM[device.type] || 0);
+      const scrLeft = (bW - sW) / 2;
+      const scrTop  = (bH - sH) / 2;
+
+      const hasScreen = device.type !== 'paper';
+      const diagStr   = device.screen.diagonal ? `${device.screen.diagonal}"` : null;
+      const oriLabel  = state.orientation === 'portrait' ? '↕ Verticale' : '↔ Orizzontale';
+      const bodyWmm   = swapped ? device.body.height  : device.body.width;
+      const bodyHmm   = swapped ? device.body.width   : device.body.height;
+      const scrWmm    = swapped ? device.screen.height : device.screen.width;
+      const scrHmm    = swapped ? device.screen.width  : device.screen.height;
+
+      const RULER_W = 22, RULER_GAP = 6;
+      const wrap = document.createElement('div');
+      wrap.className = 'device-card-wrapper';
+      wrap.dataset.deviceId = device.id;
+      wrap.style.width = `${RULER_W + RULER_GAP + bW}px`;
+
+      if (layoutMode === 'overlap') {
+        wrap.classList.add('draggable');
+        wrap.style.left   = `${state.x}px`;
+        wrap.style.top    = `${state.y}px`;
+        wrap.style.zIndex = maxZ;
+        makeDraggable(wrap, device.id);
+      }
+
+      // header
+      const header = document.createElement('div');
+      header.className = 'card-header';
+      header.innerHTML = `
+        <div class="card-title">
+          <span class="card-badge type-${device.type}">${TYPE_LABEL[device.type]}</span>
+          <span class="card-name">${device.name}</span>
+        </div>
+        <button class="btn-orientation" title="Cambia orientamento">${oriLabel}</button>
+        <button class="btn-close-card" title="Rimuovi">×</button>
+      `;
+      header.querySelector('.btn-orientation')
+            .addEventListener('click', () => toggleOrientation(device.id));
+      header.querySelector('.btn-close-card')
+            .addEventListener('click', () => removeDevice(device.id));
+
+      // rulers row
+      const withRulers = document.createElement('div');
+      withRulers.className = 'card-with-rulers';
+
+      const rulerLeft = document.createElement('div');
+      rulerLeft.className = 'ruler-left';
+      rulerLeft.style.height = `${bH}px`;
+      const rulerLeftText = document.createElement('span');
+      rulerLeftText.className = 'ruler-left-text';
+      rulerLeftText.textContent = `${bodyHmm} mm`;
+      rulerLeft.appendChild(rulerLeftText);
+
+      const cardCol = document.createElement('div');
+      cardCol.className = 'card-column';
+
+      const bodyEl = document.createElement('div');
+      bodyEl.className = `device-body type-${device.type}`;
+      bodyEl.style.cssText = `width:${bW}px;height:${bH}px;border-radius:${bodyR}px`;
+
+      if (hasScreen) {
+        const scrEl = document.createElement('div');
+        scrEl.className = 'screen-rect';
+        scrEl.style.cssText =
+          `width:${sW}px;height:${sH}px;left:${scrLeft}px;top:${scrTop}px;border-radius:${scrR}px`;
+        if (diagStr) {
+          const lbl = document.createElement('div');
+          lbl.className = 'screen-inner-label';
+          lbl.textContent = diagStr;
+          scrEl.appendChild(lbl);
+        }
+        bodyEl.appendChild(scrEl);
+      }
+
+      const rulerBottom = document.createElement('div');
+      rulerBottom.className = 'ruler-bottom';
+      rulerBottom.style.width = `${bW}px`;
+      const rulerBottomText = document.createElement('span');
+      rulerBottomText.className = 'ruler-bottom-text';
+      rulerBottomText.textContent = `${bodyWmm} mm`;
+      rulerBottom.appendChild(rulerBottomText);
+
+      cardCol.appendChild(bodyEl);
+      cardCol.appendChild(rulerBottom);
+
+      if (hasScreen) {
+        const scLabel = document.createElement('div');
+        scLabel.className = 'screen-dims-label';
+        const diagPart = diagStr ? ` &nbsp;·&nbsp; ${diagStr}` : '';
+        scLabel.innerHTML = `Schermo: <strong>${scrWmm} × ${scrHmm} mm</strong>${diagPart}`;
+        cardCol.appendChild(scLabel);
+      }
+
+      withRulers.appendChild(rulerLeft);
+      withRulers.appendChild(cardCol);
+      wrap.appendChild(header);
+      wrap.appendChild(withRulers);
+      return wrap;
+    }
+
+    // ── WORKSPACE ────────────────────────────────────────────────────────────
+    function renderWorkspace() {
+      const area        = document.getElementById('canvas-area');
+      const stage       = document.getElementById('canvas-stage');
+      const placeholder = document.getElementById('placeholder-message');
+      const counter     = document.getElementById('active-count');
+      const n           = activeDevices.length;
+
+      stage.querySelectorAll('.device-card-wrapper').forEach(el => el.remove());
+      counter.textContent = n === 0 ? '—' : `${n} / ${MAX_DEVICES} attiv${n === 1 ? 'o' : 'i'}`;
+
+      if (n === 0) {
+        placeholder.style.display = '';
+        stage.style.display = 'none';
+        area.classList.add('empty');
+        return;
+      }
+      placeholder.style.display = 'none';
+      stage.style.display = '';
+      area.classList.remove('empty');
+      stage.className = `mode-${layoutMode}`;
+
+      activeDevices.forEach(id => {
+        const dev = DEVICES.find(d => d.id === id);
+        if (dev) stage.appendChild(createDeviceCard(dev));
+      });
+    }
+
+    function setLayoutMode(mode) {
+      layoutMode = mode;
+      if (mode === 'overlap') {
+        activeDevices.forEach((id, i) => {
+          const s = deviceStates[id];
+          if (s && s.x === 0 && s.y === 0) { s.x = 40 + i * 36; s.y = 40 + i * 36; }
+        });
+      }
+      document.querySelectorAll('.layout-btn').forEach(b =>
+        b.classList.toggle('active', b.dataset.mode === mode));
+      renderWorkspace();
+    }
+
+    function addDevice(id) {
+      if (activeDevices.includes(id)) return;
+      if (activeDevices.length >= MAX_DEVICES) {
+        const removedId = activeDevices.shift();
+        const removedDev = DEVICES.find(d => d.id === removedId);
+        delete deviceStates[removedId];
+        showToast(`"${removedDev?.name}" rimosso per fare spazio`);
+      }
+      const dev = DEVICES.find(d => d.id === id);
+      const i   = activeDevices.length;
+      deviceStates[id] = {
+        orientation: dev.orientation,
+        x: layoutMode === 'overlap' ? 40 + i * 36 : 0,
+        y: layoutMode === 'overlap' ? 40 + i * 36 : 0
+      };
+      activeDevices.push(id);
+      syncSidebar();
+      renderWorkspace();
+    }
+
+    function removeDevice(id) {
+      activeDevices = activeDevices.filter(d => d !== id);
+      delete deviceStates[id];
+      syncSidebar();
+      renderWorkspace();
+    }
+
+    function onDeviceClick(id) {
+      activeDevices.includes(id) ? removeDevice(id) : addDevice(id);
+    }
+
+    function syncSidebar() {
+      const n = activeDevices.length;
+      const counter = document.getElementById('slot-counter');
+      counter.textContent = `${n} / ${MAX_DEVICES}`;
+      counter.classList.toggle('full', n >= MAX_DEVICES);
+      document.querySelectorAll('.device-item').forEach(el => {
+        const idx = activeDevices.indexOf(el.dataset.id);
+        el.classList.toggle('active', idx !== -1);
+        const badge = el.querySelector('.sel-badge');
+        if (badge) badge.textContent = idx + 1;
+      });
+    }
+
+    // ── SIDEBAR ──────────────────────────────────────────────────────────────
+    function renderSidebar() {
+      const list   = document.getElementById('device-list');
+      const groups = ['laptop', 'tablet', 'phone', 'paper'];
+
+      groups.forEach(type => {
+        const items = DEVICES.filter(d => d.type === type);
+        if (!items.length) return;
+
+        const label = document.createElement('div');
+        label.className = 'device-group-label';
+        label.textContent = TYPE_LABEL[type];
+        list.appendChild(label);
+
+        items.forEach(device => {
+          const el = document.createElement('div');
+          el.className = 'device-item';
+          el.dataset.id = device.id;
+          const diagStr = device.screen.diagonal ? `${device.screen.diagonal}"` : '—';
+          el.innerHTML = `
+            <div class="device-icon ${device.type}">${TYPE_ICON[device.type]}</div>
+            <div class="device-info">
+              <div class="device-name">${device.name}</div>
+              <div class="device-dims">${device.body.width} × ${device.body.height} mm · ${diagStr}</div>
+            </div>
+            <div class="sel-badge">1</div>
+          `;
+          el.addEventListener('click', () => onDeviceClick(device.id));
+          list.appendChild(el);
+        });
+      });
+    }
+
+    // ── INIT ─────────────────────────────────────────────────────────────────
+    document.getElementById('dpi-info').textContent =
+      `96 DPI · DPR ${window.devicePixelRatio}× · 1 mm = ${PX_PER_MM.toFixed(2)} px`;
+
+    document.querySelectorAll('.layout-btn').forEach(btn =>
+      btn.addEventListener('click', () => setLayoutMode(btn.dataset.mode)));
+
+    renderSidebar();
+  </script>
+</body>
+</html>
